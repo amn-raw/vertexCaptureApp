@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Portrait splash; Expo uses resizeMode contain + backgroundColor in app.json -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1284 2778" width="1284" height="2778" role="img" aria-label="Vertex Capture splash">
+  <defs>
+    <linearGradient id="sbg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#A0E7FF"/>
+      <stop offset="45%" stop-color="#FFE9C7"/>
+      <stop offset="100%" stop-color="#FFD23F"/>
+    </linearGradient>
+  </defs>
+  <rect width="1284" height="2778" fill="url(#sbg)"/>
+  <!-- Soft decorative clouds -->
+  <ellipse cx="200" cy="380" rx="220" ry="140" fill="#FFFFFF" fill-opacity="0.35"/>
+  <ellipse cx="1100" cy="520" rx="260" ry="160" fill="#FFFFFF" fill-opacity="0.28"/>
+  <ellipse cx="320" cy="2350" rx="280" ry="180" fill="#FFFFFF" fill-opacity="0.22"/>
+  <!-- Centered logo (same artwork as icon, scaled to fit width) -->
+  <g transform="translate(642, 1180) scale(0.72) translate(-512, -512)">
+    <rect x="64" y="64" width="896" height="896" rx="196" ry="196" fill="#FFFFFF" fill-opacity="0.92" stroke="#2B2D5C" stroke-width="24"/>
+    <rect x="160" y="200" width="704" height="624" rx="88" ry="88" fill="#FFFFFF" stroke="#2B2D5C" stroke-width="16"/>
+    <g stroke="#C9CDF0" stroke-width="14" stroke-linecap="round">
+      <line x1="320" y1="360" x2="512" y2="360"/>
+      <line x1="512" y1="360" x2="704" y2="360"/>
+      <line x1="320" y1="512" x2="512" y2="512"/>
+      <line x1="512" y1="512" x2="704" y2="512"/>
+      <line x1="320" y1="664" x2="512" y2="664"/>
+      <line x1="512" y1="664" x2="704" y2="664"/>
+      <line x1="320" y1="360" x2="320" y2="664"/>
+      <line x1="512" y1="360" x2="512" y2="664"/>
+      <line x1="704" y1="360" x2="704" y2="664"/>
+    </g>
+    <g fill="#FFFFFF" stroke="#2B2D5C" stroke-width="8">
+      <circle cx="320" cy="360" r="36"/><circle cx="512" cy="360" r="36"/><circle cx="704" cy="360" r="36"/>
+      <circle cx="320" cy="512" r="36"/><circle cx="512" cy="512" r="36"/><circle cx="704" cy="512" r="36"/>
+      <circle cx="320" cy="664" r="36"/><circle cx="512" cy="664" r="36"/><circle cx="704" cy="664" r="36"/>
+    </g>
+    <g fill="#2B2D5C" font-family="system-ui, -apple-system, sans-serif" font-size="44" font-weight="700" text-anchor="middle">
+      <text x="320" y="376">2</text><text x="512" y="376">3</text><text x="704" y="376">2</text>
+      <text x="320" y="528">3</text><text x="512" y="528">4</text><text x="704" y="528">2</text>
+      <text x="320" y="680">2</text><text x="512" y="680">3</text><text x="704" y="680">2</text>
+    </g>
+    <circle cx="320" cy="360" r="52" fill="#FF6B6B" fill-opacity="0.35" stroke="#FF6B6B" stroke-width="10"/>
+    <circle cx="704" cy="360" r="52" fill="#4DA3FF" fill-opacity="0.35" stroke="#4DA3FF" stroke-width="10"/>
+    <circle cx="320" cy="664" r="52" fill="#54C58A" fill-opacity="0.35" stroke="#54C58A" stroke-width="10"/>
+    <circle cx="704" cy="664" r="52" fill="#FFC93C" fill-opacity="0.35" stroke="#FFC93C" stroke-width="10"/>
+    <ellipse cx="298" cy="338" rx="22" ry="10" fill="#FFFFFF" fill-opacity="0.75" transform="rotate(-32 298 338)"/>
+    <ellipse cx="682" cy="338" rx="22" ry="10" fill="#FFFFFF" fill-opacity="0.75" transform="rotate(-32 682 338)"/>
+    <ellipse cx="298" cy="642" rx="22" ry="10" fill="#FFFFFF" fill-opacity="0.75" transform="rotate(-32 298 642)"/>
+    <ellipse cx="682" cy="642" rx="22" ry="10" fill="#FFFFFF" fill-opacity="0.75" transform="rotate(-32 682 642)"/>
+    <circle cx="512" cy="512" r="72" fill="#FFD23F" stroke="#2B2D5C" stroke-width="12"/>
+    <circle cx="512" cy="512" r="28" fill="#FFFFFF" fill-opacity="0.55"/>
+  </g>
+  <text x="642" y="1980" text-anchor="middle" fill="#2B2D5C" font-family="system-ui, -apple-system, sans-serif" font-size="72" font-weight="800">Vertex Capture</text>
+</svg>

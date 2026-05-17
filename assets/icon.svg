@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Vertex Capture app icon">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A0E7FF"/>
+      <stop offset="55%" stop-color="#FFE9C7"/>
+      <stop offset="100%" stop-color="#FFD23F"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded card background (no SVG filter — rasterizes cleanly to PNG) -->
+  <rect x="64" y="64" width="896" height="896" rx="196" ry="196" fill="url(#bg)" stroke="#2B2D5C" stroke-width="24"/>
+  <!-- Inner white playfield -->
+  <rect x="160" y="200" width="704" height="624" rx="88" ry="88" fill="#FFFFFF" stroke="#2B2D5C" stroke-width="16"/>
+  <!-- 3x3 grid edges (simplified graph) -->
+  <g stroke="#C9CDF0" stroke-width="14" stroke-linecap="round">
+    <line x1="320" y1="360" x2="512" y2="360"/>
+    <line x1="512" y1="360" x2="704" y2="360"/>
+    <line x1="320" y1="512" x2="512" y2="512"/>
+    <line x1="512" y1="512" x2="704" y2="512"/>
+    <line x1="320" y1="664" x2="512" y2="664"/>
+    <line x1="512" y1="664" x2="704" y2="664"/>
+    <line x1="320" y1="360" x2="320" y2="664"/>
+    <line x1="512" y1="360" x2="512" y2="664"/>
+    <line x1="704" y1="360" x2="704" y2="664"/>
+  </g>
+  <!-- Vertices (small circles) -->
+  <g fill="#FFFFFF" stroke="#2B2D5C" stroke-width="8">
+    <circle cx="320" cy="360" r="36"/><circle cx="512" cy="360" r="36"/><circle cx="704" cy="360" r="36"/>
+    <circle cx="320" cy="512" r="36"/><circle cx="512" cy="512" r="36"/><circle cx="704" cy="512" r="36"/>
+    <circle cx="320" cy="664" r="36"/><circle cx="512" cy="664" r="36"/><circle cx="704" cy="664" r="36"/>
+  </g>
+  <!-- Jump numbers (stylized dots for clarity at export) -->
+  <g fill="#2B2D5C" font-family="system-ui, -apple-system, sans-serif" font-size="44" font-weight="700" text-anchor="middle">
+    <text x="320" y="376">2</text><text x="512" y="376">3</text><text x="704" y="376">2</text>
+    <text x="320" y="528">3</text><text x="512" y="528">4</text><text x="704" y="528">2</text>
+    <text x="320" y="680">2</text><text x="512" y="680">3</text><text x="704" y="680">2</text>
+  </g>
+  <!-- Player pieces at corners (ring + soft fill) -->
+  <circle cx="320" cy="360" r="52" fill="#FF6B6B" fill-opacity="0.35" stroke="#FF6B6B" stroke-width="10"/>
+  <circle cx="704" cy="360" r="52" fill="#4DA3FF" fill-opacity="0.35" stroke="#4DA3FF" stroke-width="10"/>
+  <circle cx="320" cy="664" r="52" fill="#54C58A" fill-opacity="0.35" stroke="#54C58A" stroke-width="10"/>
+  <circle cx="704" cy="664" r="52" fill="#FFC93C" fill-opacity="0.35" stroke="#FFC93C" stroke-width="10"/>
+  <!-- Gloss on pieces -->
+  <ellipse cx="298" cy="338" rx="22" ry="10" fill="#FFFFFF" fill-opacity="0.75" transform="rotate(-32 298 338)"/>
+  <ellipse cx="682" cy="338" rx="22" ry="10" fill="#FFFFFF" fill-opacity="0.75" transform="rotate(-32 682 338)"/>
+  <ellipse cx="298" cy="642" rx="22" ry="10" fill="#FFFFFF" fill-opacity="0.75" transform="rotate(-32 298 642)"/>
+  <ellipse cx="682" cy="642" rx="22" ry="10" fill="#FFFFFF" fill-opacity="0.75" transform="rotate(-32 682 642)"/>
+  <!-- Center hub -->
+  <circle cx="512" cy="512" r="72" fill="#FFD23F" stroke="#2B2D5C" stroke-width="12"/>
+  <circle cx="512" cy="512" r="28" fill="#FFFFFF" fill-opacity="0.55"/>
+</svg>

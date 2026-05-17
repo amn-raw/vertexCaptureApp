@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vertex Capture Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overscroll-behavior: none;
+        }
+        .game-font {
+            font-family: 'Press Start 2P', cursive;
+        }
+        svg {
+            user-select: none;
+        }
+        svg circle, svg text, svg line, svg path {
+            pointer-events: all;
+        }
+        .player1-piece { fill: none; stroke: #ef4444; stroke-width: 4; cursor: pointer; transition: all 0.2s ease-in-out; }
+        .player2-piece { fill: none; stroke: #3b82f6; stroke-width: 4; cursor: pointer; transition: all 0.2s ease-in-out; }
+        .selected-piece { stroke: #facc15; stroke-width: 6; transform: scale(1.1); }
+        .vertex { fill: #d1d5db; stroke: #6b7280; stroke-width: 1; transition: fill 0.2s ease-in-out; cursor: pointer; }
+        .vertex-text { fill: #1f2937; font-size: 10px; font-weight: bold; pointer-events: none; text-anchor: middle; dominant-baseline: central; }
+        .path-trace-vertex { fill: #fde047; stroke: #eab308; stroke-width: 2; }
+        .start-vertex { fill: #d1d5db; stroke: #eab308; stroke-width: 2; }
+        .path-trace-edge { stroke: #eab308; stroke-width: 3; }
+        .potential-next-step { fill: #a7f3d0; stroke: #059669; stroke-width: 2; }
+        .edge { stroke: #9ca3af; stroke-width: 1; pointer-events: none; }
+        .message-box {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.8); color: white; padding: 2rem;
+            border-radius: 0.5rem; text-align: center; z-index: 100; display: none;
+        }
+        .message-box button { margin-top: 1rem; padding: 0.5rem 1rem; border-radius: 0.25rem; cursor: pointer; }
+        #game-board-svg {
+            width: 100%; height: auto; max-width: 600px; aspect-ratio: 1 / 1; margin: auto;
+        }
+        #replay-modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.8);
+            z-index: 200; display: none; overflow-y: auto; padding: 2rem;
+        }
+        #replay-content {
+            max-width: 800px; margin: auto; background: white; border-radius: 0.5rem; padding: 1rem;
+        }
+        .move-card img {
+            max-width: 300px; height: auto; border: 1px solid #ccc; border-radius: 0.25rem;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex flex-col items-center justify-center min-h-screen p-4">
+
+    <h1 class="text-2xl md:text-3xl font-bold mb-4 text-gray-800 game-font">Vertex Capture</h1>
+
+    <div class="game-status bg-white p-4 rounded-lg shadow-md mb-4 w-full max-w-md flex justify-between items-center text-sm md:text-base">
+        <div> Player 1: <span id="player1-pieces" class="font-semibold">15</span> </div>
+        <div class="text-center">
+            <div id="current-player" class="font-bold text-lg">Player 1's Turn</div>
+            <div id="timer" class="text-xl font-mono">01:00</div>
+        </div>
+        <div> Player 2: <span id="player2-pieces" class="font-semibold">15</span> </div>
+    </div>
+
+    <div id="game-board-container" class="w-full max-w-xl bg-white rounded-lg shadow-lg p-2 md:p-4">
+         <svg id="game-board-svg" viewBox="0 0 600 600" preserveAspectRatio="xMidYMid meet">
+            <g id="edges-group"></g>
+            <g id="vertices-group"></g>
+            <g id="pieces-group"></g>
+            <g id="path-trace-edges-group"></g>
+         </svg>
+    </div>
+
+    <div class="flex space-x-4 mt-4">
+        <button onclick="downloadMoves()" class="bg-green-500 hover:bg-green-600 text-white p-2 rounded">Download Moves</button>
+        <button onclick="toggleReplay()" class="bg-purple-500 hover:bg-purple-600 text-white p-2 rounded">Show Replay</button>
+    </div>
+
+    <div id="replay-modal">
+        <div id="replay-content" class="relative">
+            <button onclick="toggleReplay()" class="absolute top-2 right-2 bg-red-500 hover:bg-red-600 text-white p-1 rounded">Close</button>
+            <h2 class="text-xl font-bold mb-4 game-font text-center">Move Replay</h2>
+            <div id="replay-gallery" class="space-y-4"></div>
+        </div>
+    </div>
+
+    <div id="message-box" class="message-box">
+        <p id="message-text" class="text-xl mb-4"></p>
+        <button id="reset-button" class="bg-blue-500 hover:bg-blue-600 text-white">Play Again</button>
+    </div>
+
+    <script>
+        // --- Game Constants ---
+        const GRID_SIZE = 6;
+        const NUM_VERTICES = GRID_SIZE * GRID_SIZE;
+        const INITIAL_PIECES_PER_PLAYER = 15;
+        const MAX_JUMP_VALUE = Math.floor(NUM_VERTICES / 8);
+        const TOTAL_TIME_IN_SECONDS = 600;
+        const VERTEX_RADIUS = 15;
+        const PIECE_RADIUS = 12;
+        const SVG_WIDTH = 600;
+        const SVG_HEIGHT = 600;
+        const PADDING = 50;
+
+        // --- Move Recorder ---
+        const moveRecorder = {
+            moves: [],
+            worker: new Worker('moveRecorderWorker.js'),
+            async captureBoardState() {
+                return new Promise((resolve, reject) => {
+                    const svg = document.getElementById('game-board-svg');
+                    const clone = svg.cloneNode(true);
+
+                    // Inline styles for all elements
+                    const inlineStyles = {
+                        '.player1-piece': { fill: 'none', stroke: '#ef4444', 'stroke-width': '4' },
+                        '.player2-piece': { fill: 'none', stroke: '#3b82f6', 'stroke-width': '4' },
+                        '.selected-piece': { stroke: '#facc15', 'stroke-width': '6' },
+                        '.vertex': { fill: '#d1d5db', stroke: '#6b7280', 'stroke-width': '1' },
+                        '.vertex-text': { fill: '#1f2937', 'font-size': '10px', 'font-weight': 'bold', 'text-anchor': 'middle', 'dominant-baseline': 'central' },
+                        '.path-trace-vertex': { fill: '#fde047', stroke: '#eab308', 'stroke-width': '2' },
+                        '.start-vertex': { fill: '#d1d5db', stroke: '#eab308', 'stroke-width': '2' },
+                        '.path-trace-edge': { stroke: '#eab308', 'stroke-width': '3' },
+                        '.potential-next-step': { fill: '#a7f3d0', stroke: '#059669', 'stroke-width': '2' },
+                        '.edge': { stroke: '#9ca3af', 'stroke-width': '1' }
+                    };
+
+                    // Apply inline styles to elements
+                    Object.keys(inlineStyles).forEach(selector => {
+                        const elements = clone.querySelectorAll(selector);
+                        elements.forEach(el => {
+                            const styles = inlineStyles[selector];
+                            Object.keys(styles).forEach(prop => {
+                                el.setAttribute(prop, styles[prop]);
+                            });
+                            // Remove class to avoid external CSS interference
+                            el.removeAttribute('class');
+                        });
+                    });
+
+                    // Ensure SVG has proper attributes
+                    clone.setAttribute('width', SVG_WIDTH);
+                    clone.setAttribute('height', SVG_HEIGHT);
+                    clone.setAttribute('viewBox', `0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`);
+
+                    // Serialize SVG
+                    const serializer = new XMLSerializer();
+                    const svgStr = serializer.serializeToString(clone);
+                    const img = new Image();
+                    img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgStr)));
+
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        canvas.width = SVG_WIDTH;
+                        canvas.height = SVG_HEIGHT;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0);
+                        const dataUrl = canvas.toDataURL('image/png');
+                        if (dataUrl.length < 1000) {
+                            console.error('Captured image is empty or corrupted');
+                            reject(new Error('Image capture failed'));
+                        } else {
+                            console.log('Captured image successfully:', dataUrl.substring(0, 50) + '...');
+                            resolve(dataUrl);
+                        }
+                    };
+                    img.onerror = () => {
+                        console.error('Failed to load SVG image');
+                        reject(new Error('SVG image loading failed'));
+                    };
+                });
+            },
+            async recordMove(preMoveState, postMoveState, metadata) {
+                this.moves.push({
+                    preMoveImage: preMoveState,
+                    postMoveImage: postMoveState,
+                    metadata: metadata
+                });
+                this.worker.postMessage({ preMoveState, postMoveState, metadata });
+                this.worker.onmessage = (e) => {
+                    console.log('Worker recorded move:', e.data.metadata);
+                    renderReplayGallery(); // Update gallery after each move
+                };
+            }
+        };
+
+        // --- Game State ---
+        let gameState = {
+            board: [],
+            adjacencyList: {},
+            currentPlayer: 1,
+            playerPieces: { 1: INITIAL_PIECES_PER_PLAYER, 2: INITIAL_PIECES_PER_PLAYER },
+            selectedPieceIndex: null,
+            isTracingPath: false,
+            currentPathTrace: [],
+            turnTimer: TOTAL_TIME_IN_SECONDS,
+            timerInterval: null,
+            gameOver: false,
+            winner: null,
+            playerTime:{
+                1:TOTAL_TIME_IN_SECONDS,
+                2:TOTAL_TIME_IN_SECONDS
+            }
+        };
+
+        // --- DOM Elements ---
+        const svg = document.getElementById('game-board-svg');
+        const edgesGroup = document.getElementById('edges-group');
+        const verticesGroup = document.getElementById('vertices-group');
+        const piecesGroup = document.getElementById('pieces-group');
+        const pathTraceEdgesGroup = document.getElementById('path-trace-edges-group');
+        const player1PiecesDisplay = document.getElementById('player1-pieces');
+        const player2PiecesDisplay = document.getElementById('player2-pieces');
+        const currentPlayerDisplay = document.getElementById('current-player');
+        const timerDisplay = document.getElementById('timer');
+        const messageBox = document.getElementById('message-box');
+        const messageText = document.getElementById('message-text');
+        const resetButton = document.getElementById('reset-button');
+        const replayModal = document.getElementById('replay-modal');
+        const replayGallery = document.getElementById('replay-gallery');
+
+        const SVG_NS = "http://www.w3.org/2000/svg";
+
+        // --- Helper Functions ---
+        function getGridCoords(index) {
+            const row = Math.floor(index / GRID_SIZE);
+            const col = index % GRID_SIZE;
+            const x = PADDING + col * (SVG_WIDTH - 2 * PADDING) / (GRID_SIZE - 1);
+            const y = PADDING + row * (SVG_HEIGHT - 2 * PADDING) / (GRID_SIZE - 1);
+            return { x, y };
+        }
+
+        function generateAdjacencyList() {
+            const adj = {};
+            for (let i = 0; i < NUM_VERTICES; i++) {
+                adj[i] = [];
+                const row = Math.floor(i / GRID_SIZE);
+                const col = i % GRID_SIZE;
+                if (col > 0) adj[i].push(i - 1); // Left
+                if (col < GRID_SIZE - 1) adj[i].push(i + 1); // Right
+                if (row > 0) adj[i].push(i - GRID_SIZE); // Up
+                if (row < GRID_SIZE - 1) adj[i].push(i + GRID_SIZE); // Down
+            }
+            return adj;
+        }
+
+        // --- Replay Functions ---
+        function renderReplayGallery() {
+            replayGallery.innerHTML = '';
+            if (moveRecorder.moves.length === 0) {
+                const emptyMessage = document.createElement('p');
+                emptyMessage.className = 'text-center text-gray-600';
+                emptyMessage.textContent = 'No moves recorded yet.';
+                replayGallery.appendChild(emptyMessage);
+                return;
+            }
+
+            moveRecorder.moves.forEach((move, index) => {
+                const card = document.createElement('div');
+                card.className = 'move-card bg-gray-100 p-4 rounded-lg shadow-md';
+
+                const title = document.createElement('h3');
+                title.className = 'text-lg font-semibold mb-2';
+                title.textContent = `Move ${index + 1} - Player ${move.metadata.player}`;
+                card.appendChild(title);
+
+                const imageContainer = document.createElement('div');
+                imageContainer.className = 'flex flex-col md:flex-row space-y-4 md:space-y-0 md:space-x-4 mb-4';
+                
+                const preImage = document.createElement('img');
+                preImage.src = move.preMoveImage;
+                preImage.alt = `Move ${index + 1} Pre-Move`;
+                preImage.className = 'w-full md:w-1/2';
+                imageContainer.appendChild(preImage);
+
+                const postImage = document.createElement('img');
+                postImage.src = move.postMoveImage;
+                postImage.alt = `Move ${index + 1} Post-Move`;
+                postImage.className = 'w-full md:w-1/2';
+                imageContainer.appendChild(postImage);
+
+                card.appendChild(imageContainer);
+
+                const metadata = document.createElement('div');
+                metadata.className = 'text-sm text-gray-700';
+                metadata.innerHTML = `
+                    <p><strong>From Vertex:</strong> ${move.metadata.fromVertex}</p>
+                    <p><strong>To Vertex:</strong> ${move.metadata.toVertex}</p>
+                    <p><strong>Jump Value:</strong> ${move.metadata.jumpValue}</p>
+                    <p><strong>Captured Pieces:</strong> ${move.metadata.capturedPieces}</p>
+                    <p><strong>Timestamp:</strong> ${new Date(move.metadata.timestamp).toLocaleString()}</p>
+                `;
+                card.appendChild(metadata);
+
+                replayGallery.appendChild(card);
+            });
+        }
+
+        function toggleReplay() {
+            const isHidden = replayModal.style.display === 'none' || replayModal.style.display === '';
+            replayModal.style.display = isHidden ? 'block' : 'none';
+            if (isHidden) {
+                renderReplayGallery();
+            }
+        }
+
+        // --- Game Initialization ---
+        function initGame() {
+            gameState.board = [];
+            gameState.adjacencyList = generateAdjacencyList();
+            gameState.currentPlayer = 1;
+            gameState.playerPieces = { 1: INITIAL_PIECES_PER_PLAYER, 2: INITIAL_PIECES_PER_PLAYER };
+            gameState.selectedPieceIndex = null;
+            gameState.isTracingPath = false;
+            gameState.currentPathTrace = [];
+            gameState.turnTimer = TOTAL_TIME_IN_SECONDS;
+            gameState.gameOver = false;
+            gameState.winner = null;
+            moveRecorder.moves = []; // Reset move history
+            replayGallery.innerHTML = ''; // Clear replay gallery
+            stopTurnTimer();
+
+            // Create vertices
+            for (let i = 0; i < NUM_VERTICES; i++) {
+                const coords = getGridCoords(i);
+                gameState.board.push({
+                    id: i, x: coords.x, y: coords.y,
+                    jumpValue: Math.floor(Math.random() * MAX_JUMP_VALUE) + 1,
+                    occupied: null,
+                });
+            }
+
+            // Place pieces
+            let p1Placed = 0;
+            let p2Placed = 0;
+            const availableIndices = Array.from({ length: NUM_VERTICES }, (_, i) => i);
+
+            while (p1Placed < INITIAL_PIECES_PER_PLAYER && availableIndices.length > 0) {
+                const randIndex = Math.floor(Math.random() * availableIndices.length);
+                const boardIndex = availableIndices.splice(randIndex, 1)[0];
+                gameState.board[boardIndex].occupied = 1;
+                p1Placed++;
+            }
+
+            while (p2Placed < INITIAL_PIECES_PER_PLAYER && availableIndices.length > 0) {
+                const randIndex = Math.floor(Math.random() * availableIndices.length);
+                const boardIndex = availableIndices.splice(randIndex, 1)[0];
+                gameState.board[boardIndex].occupied = 2;
+                p2Placed++;
+            }
+
+            gameState.playerPieces[1] = gameState.board.filter(v => v.occupied === 1).length;
+            gameState.playerPieces[2] = gameState.board.filter(v => v.occupied === 2).length;
+
+            renderBoard();
+            updateStatusDisplay();
+            hideMessage();
+            if (!checkGameOver()) {
+                startTurnTimer();
+            }
+        }
+
+        // --- Rendering Functions ---
+        function renderBoard() {
+            edgesGroup.innerHTML = '';
+            verticesGroup.innerHTML = '';
+            piecesGroup.innerHTML = '';
+            pathTraceEdgesGroup.innerHTML = '';
+
+            const potentialNextSteps = new Set();
+            if (gameState.isTracingPath && gameState.currentPathTrace.length > 0) {
+                const lastNodeIndex = gameState.currentPathTrace[gameState.currentPathTrace.length - 1];
+                const startNodeJumpValue = gameState.board[gameState.selectedPieceIndex].jumpValue;
+                if (gameState.currentPathTrace.length - 1 < startNodeJumpValue) {
+                    (gameState.adjacencyList[lastNodeIndex] || []).forEach(neighborIndex => {
+                        if (!gameState.currentPathTrace.includes(neighborIndex)) {
+                            potentialNextSteps.add(neighborIndex);
+                        }
+                    });
+                }
+            }
+
+            // Draw edges
+            const drawnEdges = new Set();
+            for (let i = 0; i < NUM_VERTICES; i++) {
+                const startVertex = gameState.board[i];
+                if (!gameState.adjacencyList[i]) continue;
+                gameState.adjacencyList[i].forEach(neighborIndex => {
+                    const endVertex = gameState.board[neighborIndex];
+                    const edgeId = `${Math.min(i, neighborIndex)}-${Math.max(i, neighborIndex)}`;
+                    if (!drawnEdges.has(edgeId)) {
+                        const line = document.createElementNS(SVG_NS, 'line');
+                        line.setAttribute('x1', startVertex.x); line.setAttribute('y1', startVertex.y);
+                        line.setAttribute('x2', endVertex.x); line.setAttribute('y2', endVertex.y);
+                        line.setAttribute('class', 'edge');
+                        line.setAttribute('data-edge', edgeId);
+                        edgesGroup.appendChild(line);
+                        drawnEdges.add(edgeId);
+                    }
+                });
+            }
+
+            // Draw vertices
+            gameState.board.forEach((vertex, index) => {
+                const circle = document.createElementNS(SVG_NS, 'circle');
+                circle.setAttribute('cx', vertex.x); circle.setAttribute('cy', vertex.y);
+                circle.setAttribute('r', VERTEX_RADIUS);
+                circle.setAttribute('class', 'vertex');
+                circle.setAttribute('data-index', index);
+
+                if (gameState.isTracingPath && gameState.currentPathTrace.includes(index)) {
+                    if (index === gameState.currentPathTrace[0]) {
+                        circle.classList.add('start-vertex');
+                    } else {
+                        circle.classList.add('path-trace-vertex');
+                    }
+                } else if (potentialNextSteps.has(index)) {
+                    circle.classList.add('potential-next-step');
+                }
+
+                verticesGroup.appendChild(circle);
+
+                const text = document.createElementNS(SVG_NS, 'text');
+                text.setAttribute('x', vertex.x); text.setAttribute('y', vertex.y);
+                text.textContent = vertex.jumpValue;
+                text.setAttribute('class', 'vertex-text');
+                verticesGroup.appendChild(text);
+            });
+
+            // Draw pieces
+            gameState.board.forEach((vertex, index) => {
+                if (vertex.occupied !== null) {
+                    const piece = document.createElementNS(SVG_NS, 'circle');
+                    piece.setAttribute('cx', vertex.x);
+                    piece.setAttribute('cy', vertex.y);
+                    piece.setAttribute('r', PIECE_RADIUS);
+                    piece.setAttribute('class', `player${vertex.occupied}-piece`);
+                    piece.setAttribute('data-index', index);
+
+                    if (index === gameState.selectedPieceIndex) {
+                        piece.classList.add('selected-piece');
+                    }
+                    piecesGroup.appendChild(piece);
+                }
+            });
+
+            // Draw path edges
+            if (gameState.isTracingPath && gameState.currentPathTrace.length > 1) {
+                for (let i = 0; i < gameState.currentPathTrace.length - 1; i++) {
+                    const startNodeIndex = gameState.currentPathTrace[i];
+                    const endNodeIndex = gameState.currentPathTrace[i + 1];
+                    const startVertex = gameState.board[startNodeIndex];
+                    const endVertex = gameState.board[endNodeIndex];
+
+                    const line = document.createElementNS(SVG_NS, 'line');
+                    line.setAttribute('x1', startVertex.x); line.setAttribute('y1', startVertex.y);
+                    line.setAttribute('x2', endVertex.x); line.setAttribute('y2', endVertex.y);
+                    line.setAttribute('class', 'path-trace-edge');
+                    pathTraceEdgesGroup.appendChild(line);
+                }
+            }
+        }
+
+        function updateStatusDisplay() {
+            player1PiecesDisplay.textContent = gameState.playerPieces[1];
+            player2PiecesDisplay.textContent = gameState.playerPieces[2];
+            currentPlayerDisplay.textContent = `Player ${gameState.currentPlayer}'s Turn`;
+            currentPlayerDisplay.style.color = gameState.currentPlayer === 1 ? '#ef4444' : '#3b82f6';
+            updateTimerDisplay();
+        }
+
+        function updateTimerDisplay() {
+            const minutes = String(Math.floor(gameState.turnTimer / 60)).padStart(2, '0');
+            const seconds = String(gameState.turnTimer % 60).padStart(2, '0');
+            timerDisplay.textContent = `${minutes}:${seconds}`;
+        }
+
+        function showMessage(text) {
+            messageText.textContent = text;
+            messageBox.style.display = 'block';
+        }
+
+        function hideMessage() {
+            messageBox.style.display = 'none';
+        }
+
+        // --- Timer Functions ---
+        function startTurnTimer() {
+            // stopTurnTimer();
+            // gameState.turnTimer = TURN_DURATION_SECONDS;
+            gameState.turnTimer = gameState.playerTime[gameState.currentPlayer];
+            updateTimerDisplay();
+            gameState.timerInterval = setInterval(() => {
+                gameState.turnTimer--;
+                updateTimerDisplay();
+                if (gameState.turnTimer <= 0) {
+                    stopTurnTimer();
+                    gameState.gameOver = true;
+                    gameState.winner = gameState.currentPlayer === 1 ? 2 : 1;
+                    showMessage(`Player ${gameState.currentPlayer} ran out of time! Player ${gameState.winner} wins!`);
+                    renderBoard();
+                }
+            }, 1000);
+        }
+
+        function stopTurnTimer() {
+            gameState.playerTime[gameState.currentPlayer] = gameState.turnTimer
+            clearInterval(gameState.timerInterval);
+            gameState.timerInterval = null;
+        }
+
+
+        // --- Game Logic Functions ---
+        async function validateAndExecutePath(path) {
+            if (path.length < 2) return false;
+
+            const startNodeIndex = path[0];
+            const endNodeIndex = path[path.length - 1];
+            const startNodeInfo = gameState.board[startNodeIndex];
+            const endNodeInfo = gameState.board[endNodeIndex];
+            const jumpValue = startNodeInfo.jumpValue;
+            const pathLength = path.length - 1;
+
+            if (pathLength !== jumpValue || endNodeInfo.occupied !== null) {
+                return false;
+            }
+
+            // Capture pre-move state
+            let preMoveState;
+            try {
+                preMoveState = await moveRecorder.captureBoardState();
+            } catch (error) {
+                console.error('Error capturing pre-move state:', error);
+                return false;
+            }
+
+            // Execute move
+            const opponentPlayer = gameState.currentPlayer === 1 ? 2 : 1;
+            const intermediateNodes = path.slice(1, -1);
+            let capturedCount = 0;
+            for (const nodeIndex of intermediateNodes) {
+                const nodeInfo = gameState.board[nodeIndex];
+                if (nodeInfo.occupied === opponentPlayer) {
+                    capturedCount++;
+                    gameState.board[nodeIndex].occupied = null;
+                }
+            }
+            if (gameState.currentPlayer === 1) {
+                gameState.playerPieces[2] -= capturedCount;
+            } else {
+                gameState.playerPieces[1] -= capturedCount;
+            }
+            gameState.board[endNodeIndex].occupied = gameState.currentPlayer;
+            gameState.board[startNodeIndex].occupied = null;
+
+            // Render board to reflect move
+            renderBoard();
+
+            // Capture post-move state
+            let postMoveState;
+            try {
+                postMoveState = await moveRecorder.captureBoardState();
+            } catch (error) {
+                console.error('Error capturing post-move state:', error);
+                return false;
+            }
+
+            // Record metadata
+            const metadata = {
+                player: gameState.currentPlayer,
+                fromVertex: startNodeIndex,
+                toVertex: endNodeIndex,
+                jumpValue: jumpValue,
+                capturedPieces: capturedCount,
+                timestamp: new Date().toISOString()
+            };
+
+            // Record move
+            try {
+                await moveRecorder.recordMove(preMoveState, postMoveState, metadata);
+            } catch (error) {
+                console.error('Error recording move:', error);
+            }
+
+            return true;
+        }
+
+        function resetSelectionAndTrace() {
+            gameState.selectedPieceIndex = null;
+            gameState.isTracingPath = false;
+            gameState.currentPathTrace = [];
+        }
+
+        function switchPlayer() {
+            stopTurnTimer();
+            gameState.currentPlayer = gameState.currentPlayer === 1 ? 2 : 1;
+        }
+
+        function canPlayerMove(player) {
+            for (let startNodeIndex = 0; startNodeIndex < NUM_VERTICES; startNodeIndex++) {
+                const startNodeInfo = gameState.board[startNodeIndex];
+                if (startNodeInfo.occupied === player) {
+                    const jumpValue = startNodeInfo.jumpValue;
+                    const adj = gameState.adjacencyList;
+                    let foundMove = false;
+
+                    function checkPathDfs(currentNodeIndex, currentPath) {
+                        if (foundMove) return;
+
+                        const currentLength = currentPath.length - 1;
+
+                        if (currentLength === jumpValue) {
+                            const endNodeIndex = currentNodeIndex;
+                            const endNodeInfo = gameState.board[endNodeIndex];
+                            if (!endNodeInfo.occupied) {
+                                foundMove = true;
+                            }
+                            return;
+                        }
+
+                        if (currentLength > jumpValue) return;
+
+                        if (!adj[currentNodeIndex]) return;
+                        for (const neighborIndex of adj[currentNodeIndex]) {
+                            if (!currentPath.includes(neighborIndex)) {
+                                currentPath.push(neighborIndex);
+                                checkPathDfs(neighborIndex, currentPath);
+                                currentPath.pop();
+                                if (foundMove) return;
+                            }
+                        }
+                    }
+
+                    checkPathDfs(startNodeIndex, [startNodeIndex]);
+                    if (foundMove) return true;
+                }
+            }
+            return false;
+        }
+
+        function checkGameOver() {
+            if (gameState.gameOver) return true;
+
+            if (gameState.playerPieces[1] <= 0) {
+                gameState.gameOver = true; gameState.winner = 2; stopTurnTimer();
+                showMessage(`Player 1 has no pieces left! Player 2 wins!`);
+                return true;
+            }
+            if (gameState.playerPieces[2] <= 0) {
+                gameState.gameOver = true; gameState.winner = 1; stopTurnTimer();
+                showMessage(`Player 2 has no pieces left! Player 1 wins!`);
+                return true;
+            }
+
+            if (!canPlayerMove(gameState.currentPlayer)) {
+                gameState.gameOver = true;
+                stopTurnTimer();
+
+                if (gameState.playerPieces[1] > gameState.playerPieces[2]) gameState.winner = 1;
+                else if (gameState.playerPieces[1] < gameState.playerPieces[2]) gameState.winner = 2;
+                else gameState.winner = 0;
+
+                let message = `Player ${gameState.currentPlayer} has no moves! `;
+                if (gameState.winner === 0) message += "It's a draw!";
+                else message += `Player ${gameState.winner} wins!`;
+                showMessage(message);
+                return true;
+            }
+
+            return false;
+        }
+
+        // --- Event Handlers ---
+        async function handleSvgClick(event) {
+            if (gameState.gameOver) return;
+
+            const target = event.target;
+            const index = parseInt(target.getAttribute('data-index'));
+
+            if (target.tagName !== 'circle' || isNaN(index)) {
+                if (gameState.isTracingPath) {
+                    resetSelectionAndTrace();
+                    renderBoard();
+                }
+                return;
+            }
+
+            const clickedVertex = gameState.board[index];
+            const isPiece = target.classList.contains('player1-piece') || target.classList.contains('player2-piece');
+            const isOwnPiece = isPiece && clickedVertex.occupied === gameState.currentPlayer;
+
+            if (!gameState.isTracingPath) {
+                if (isOwnPiece) {
+                    gameState.selectedPieceIndex = index;
+                    gameState.isTracingPath = true;
+                    gameState.currentPathTrace = [index];
+                    renderBoard();
+                } else {
+                    resetSelectionAndTrace();
+                    renderBoard();
+                }
+            } else {
+                const startNodeIndex = gameState.currentPathTrace[0];
+                const startNodeInfo = gameState.board[startNodeIndex];
+                const jumpValue = startNodeInfo.jumpValue;
+                const lastNodeIndex = gameState.currentPathTrace[gameState.currentPathTrace.length - 1];
+
+                if (index === startNodeIndex) {
+                    resetSelectionAndTrace();
+                    renderBoard();
+                    return;
+                }
+
+                const neighborsOfLast = gameState.adjacencyList[lastNodeIndex] || [];
+                if (neighborsOfLast.includes(index) && !gameState.currentPathTrace.includes(index)) {
+                    gameState.currentPathTrace.push(index);
+                    const currentPathLength = gameState.currentPathTrace.length - 1;
+
+                    if (currentPathLength === jumpValue) {
+                        if (await validateAndExecutePath(gameState.currentPathTrace)) {
+                            resetSelectionAndTrace();
+                            switchPlayer();
+                            updateStatusDisplay();
+                            renderBoard();
+                            if (!checkGameOver()) {
+                                startTurnTimer();
+                            }
+                        } else {
+                            resetSelectionAndTrace();
+                            renderBoard();
+                        }
+                    } else {
+                        renderBoard();
+                    }
+                } else {
+                    renderBoard();
+                }
+            }
+        }
+
+        // --- Download Moves ---
+        function downloadMoves() {
+            const dataStr = JSON.stringify(moveRecorder.moves, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'game_moves.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            svg.addEventListener('click', handleSvgClick);
+            resetButton.addEventListener('click', initGame);
+            initGame();
+        });
+    </script>
+</body>
+</html>
